@@ -131,5 +131,22 @@ Setting the environment variable `JZ_SKIP_CHECKS=1` (before the functions are tr
 all checks. This gives a small speed-up, but an allocation that is too small then silently
 corrupts memory or results. It is only recommended for configurations that are known to work.
 
+For a single trace, `jztree.checks.skip_checks()` does the same for the duration of the `with`
+block and restores the previous setting afterwards:
+
+```python
+from jztree.checks import skip_checks
+
+with skip_checks():          # only programs traced here go without checks
+    out = build_my_program(x)
+```
+
+This is what a library should use when it reports an overflowing allocation through its own
+status instead of aborting. The flag is read at trace time: a program already traced with checks
+keeps them, and `jax.jit` caches the program traced inside the scope, so the same function
+re-traced later still has no checks. Call `jax.clear_caches()` (or trace another function) if the
+outcome must change. Like the environment variable, the scope is process-wide, so do not use it
+around concurrent traces from several threads.
+
 The checks also work with jax on the CPU, e.g. for debugging multi-device code with
 `--xla_force_host_platform_device_count`. Only the tree algorithms themselves require a GPU.
