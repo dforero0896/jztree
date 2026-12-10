@@ -9,10 +9,12 @@ Checks name the config field that controls the failing allocation (``fix="alloc_
 ``"padding"``. :func:`apply_fix` then increases it, :func:`run_with_fixes` retries until a function
 succeeds, and :meth:`CheckInfo.suggest_fixes` returns the factors (see :func:`check_info`).
 
-Set the environment variable ``JZ_SKIP_CHECKS=1`` to remove all checks.
+Set the environment variable ``JZ_SKIP_CHECKS=1`` to remove all checks, or use the
+:func:`skip_checks` context manager to remove them only while a program is traced.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import functools
 import inspect
@@ -43,6 +45,29 @@ def set_skip_checks(skip: bool):
     """Programmatic version of JZ_SKIP_CHECKS. Only affects functions traced afterwards."""
     global _skip_checks
     _skip_checks = bool(skip)
+
+@contextlib.contextmanager
+def skip_checks():
+    """Scoped version of :func:`set_skip_checks`, for callers that trace their own program.
+
+    Useful when a library knows how to handle the failure itself (e.g. it reports an overflowing
+    allocation through its own device status and does not need the tree build to abort), but only
+    for the duration of that trace: checks stay enabled for the rest of the process.
+
+    The flag is read at trace time, so a program already traced with checks keeps them, and
+    conversely ``jax.jit`` caches the program traced inside the scope: to change the outcome for
+    the same function call ``jax.clear_caches()``, or trace a different function.
+
+    The scope is process-global (like the environment variable), not thread-local: do not rely on
+    it around concurrent traces from several threads.
+    """
+    global _skip_checks
+    old = _skip_checks
+    _skip_checks = True
+    try:
+        yield
+    finally:
+        _skip_checks = old
 
 # ------------------------------------------------------------------------------------------------ #
 #                                      Trace-time call chain                                       #

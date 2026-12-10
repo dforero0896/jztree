@@ -220,7 +220,7 @@ Runtime checks
 --------------
 
 .. automodule:: jztree.checks
-   :members: apply_fix, run_with_fixes, check_info, CheckInfo, raise_if, set_skip_checks
+   :members: apply_fix, run_with_fixes, check_info, CheckInfo, raise_if, set_skip_checks, skip_checks
    :member-order: bysource
 
 JAX helpers

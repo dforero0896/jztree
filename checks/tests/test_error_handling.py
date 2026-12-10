@@ -7,7 +7,7 @@ import pytest
 from jax.experimental import io_callback
 
 import jztree as jz
-from jztree.checks import raise_if, check_info, apply_fix, set_skip_checks
+from jztree.checks import raise_if, check_info, apply_fix, set_skip_checks, skip_checks
 from jztree.config import KNNConfig, FofConfig, TreeConfig
 from jztree.config_utils import config_dataclass, static_field
 
@@ -165,6 +165,35 @@ def test_skip_checks_and_static_predicates():
     assert "RuntimeCheck" not in hlo
     hlo = jax.jit(lambda x: x + raise_if(x > 1, "maybe")).lower(jnp.int32(1)).as_text()
     assert "RuntimeCheck" in hlo
+
+def test_skip_checks_context_manager():
+    """The scoped version restores the flag; jit caches a trace beyond the scope, so retracing
+    needs a different function object or jax.clear_caches()."""
+    def checked(x):
+        return x + raise_if(x > 1, "maybe")
+
+    def retraced(x):
+        return x + raise_if(x > 1, "maybe")
+
+    with skip_checks():
+        assert "RuntimeCheck" not in jax.jit(checked).lower(jnp.int32(1)).as_text()
+    assert "RuntimeCheck" in jax.jit(retraced).lower(jnp.int32(1)).as_text()
+
+    # The cache of jax.jit keeps the program traced inside the scope: clear it to retrace
+    assert "RuntimeCheck" not in jax.jit(checked).lower(jnp.int32(1)).as_text()
+    jax.clear_caches()
+    assert "RuntimeCheck" in jax.jit(checked).lower(jnp.int32(1)).as_text()
+
+    # Exceptions restore the flag too (read the module attribute, not an imported copy)
+    import jztree.checks as checks
+
+    try:
+        with skip_checks():
+            assert checks._skip_checks is True
+            raise ValueError("boom")
+    except ValueError:
+        pass
+    assert checks._skip_checks is False
 
 @pytest.mark.skipif(not on_gpu, reason="kNN and FoF need a GPU")
 def test_knn_fof_from_tiny_allocations():
